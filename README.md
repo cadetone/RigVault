@@ -33,7 +33,7 @@ Tema escuro azul-marinho profundo, cartões escuros com borda sutil, texto claro
 - **Rendimentos mensais:** gráfico de barras com valor em R$ por barra, destaque do melhor mês e do mês atual, linha do ritmo médio (bruto total ÷ dias entre o 1º e o último saque × 30,44), tooltip ao passar o mouse, detalhe ao clicar e lista mensal com variação e acumulado. Meses parciais são marcados e ficam fora da média de mês completo.
 - **Energia / kWh:** visão macro do consumo (potência total × horas/dia editáveis), tarifa R$/kWh editável e consumo mensal medido opcional. Tarifa zero = custo zero, mas o kWh continua visível.
 - **ROI / payback:** percentual recuperado do investimento registrado, valor restante e estimativa de meses no ritmo médio (bruto total ÷ dias entre o 1º e o último saque × 30,44).
-- **Simulador:** preço, rendimento esperado e potência de um equipamento novo → líquido mensal, payback e ROI anual.
+- **Simulador:** preço, hashrate (valor + unidade TH/s, GH/s, MH/s ou kH/s), investimento à vista ou parcelado (nº de parcelas, padrão 10, com valor da parcela calculado do preço e editável), rendimento por dia (USDT/dia ou R$/dia, convertidos pelo dólar) com o rendimento do mês calculado automaticamente (dia × 30,44), dólar, consumo e tarifa → rendimento mensal, líquido mensal, payback, resultado em 12 meses, parcela mensal (se parcelado) e se o líquido cobre a parcela, com hashrate no resumo/veredito.
 
 Os dados iniciais (equipamentos, 6 saques de 23/10 a 29/11/2026 com cotações, saldo de 13/12/2026 e energia zerada) vêm registrados e são editáveis na tela. O botão "Restaurar dados iniciais" volta a esse ponto.
 

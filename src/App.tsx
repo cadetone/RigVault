@@ -79,7 +79,11 @@ export default function App() {
   const [confirmDelete, setConfirmDelete] = useState<{ label: string; action: () => void } | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [ptaxFallback, setPtaxFallback] = useState(false);
-  const [sim, setSim] = useState({ price: '', expectedUsdt: '', dollar: '', extraWatts: '', tariff: '' });
+  const [sim, setSim] = useState({
+    price: '', hashrate: '', hashrateUnit: 'TH/s',
+    payment: 'parcelado' as 'vista' | 'parcelado', installments: '10', installmentValue: '',
+    dailyUsdt: '', dailyBrl: '', dollar: '', extraWatts: '', tariff: '',
+  });
   const chartRef = useRef<HTMLDivElement>(null);
   const accRef = useRef<HTMLDivElement>(null);
 
@@ -208,15 +212,28 @@ export default function App() {
   const avgUsdtPerEquipment = active.length && rhythmDays > 0
     ? (receivedUsdt / rhythmDays * 30.44) / active.length : 0;
   const simPrice = sim.price === '' ? null : Number(sim.price);
-  const simUsdt = sim.expectedUsdt === '' ? avgUsdtPerEquipment : Number(sim.expectedUsdt);
   const simDollar = sim.dollar === '' ? data.quotes.usdBrl : Number(sim.dollar);
+  // Rendimento por dia: USDT/dia ou R$/dia (o último campo editado manda);
+  // sem preencher, usa a média diária por equipamento ativo. O mês é automático: dia × 30,44.
+  const simDailyUsdt = sim.dailyUsdt !== ''
+    ? Math.max(Number(sim.dailyUsdt) || 0, 0)
+    : sim.dailyBrl !== '' && simDollar > 0
+      ? Math.max(Number(sim.dailyBrl) || 0, 0) / simDollar
+      : avgUsdtPerEquipment / 30.44;
+  const simDailyBrl = simDailyUsdt * simDollar;
+  const simUsdt = simDailyUsdt * 30.44;
+  const simHashrate = sim.hashrate === '' ? null : Math.max(Number(sim.hashrate) || 0, 0);
+  const simInstallments = Math.max(1, Math.round(Number(sim.installments) || 10));
+  const simInstallmentAuto = simPrice !== null ? simPrice / simInstallments : 0;
+  const simInstallment = sim.installmentValue === ''
+    ? simInstallmentAuto
+    : Math.max(Number(sim.installmentValue) || 0, 0);
   const simWatts = sim.extraWatts === '' ? 0 : Number(sim.extraWatts);
   const simTariff = sim.tariff === '' ? data.energy.tariffBrlKwh : Number(sim.tariff);
   const simGross = simUsdt * simDollar;
   const simEnergyCost = (simWatts * hours / 1000) * 30 * simTariff;
   const simNet = simGross - simEnergyCost;
   const simPayback = simPrice !== null && simNet > 0 ? simPrice / simNet : null;
-  const simInstallment = simPrice !== null ? simPrice / 10 : 0;
 
   const showTip = (clientX: number, clientY: number, key: string) => {
     const chart = chartRef.current;
@@ -732,14 +749,54 @@ export default function App() {
 
       <section className="card">
         <h2>Simulador — vale a pena outro equipamento?</h2>
-        <p className="section-sub">Referência atual: média de <strong className="mono">{num(avgUsdtPerEquipment)} USDT</strong> por equipamento ativo no ritmo dos saques.</p>
+        <p className="section-sub">Referência atual: média de <strong className="mono">{num(avgUsdtPerEquipment / 30.44)} USDT/dia</strong> ({num(avgUsdtPerEquipment)} USDT/mês) por equipamento ativo no ritmo dos saques. O rendimento do mês é calculado sozinho: dia × 30,44.</p>
         <div className="form inline">
           <label>Preço do equipamento (R$)
-            <input type="number" step="0.01" placeholder="Ex.: 2800" value={sim.price}
+            <input type="number" step="0.01" min="0" placeholder="Ex.: 2800" value={sim.price}
               onChange={e => setSim({ ...sim, price: e.target.value })} /></label>
-          <label>Saque esperado (USDT/mês)
-            <input type="number" step="0.01" placeholder={num(avgUsdtPerEquipment)} value={sim.expectedUsdt}
-              onChange={e => setSim({ ...sim, expectedUsdt: e.target.value })} /></label>
+          <label>Quanto faz de hash
+            <span className="hashrate-row">
+              <input type="number" step="0.01" min="0" placeholder="Ex.: 75,94" value={sim.hashrate}
+                onChange={e => setSim({ ...sim, hashrate: e.target.value })} />
+              <select aria-label="Unidade do hashrate" value={sim.hashrateUnit}
+                onChange={e => setSim({ ...sim, hashrateUnit: e.target.value })}>
+                <option value="TH/s">TH/s</option>
+                <option value="GH/s">GH/s</option>
+                <option value="MH/s">MH/s</option>
+                <option value="kH/s">kH/s</option>
+              </select>
+            </span></label>
+          <div className="sim-field">
+            <span className="sim-field-label">Investimento</span>
+            <span className="sim-toggle" role="group" aria-label="Forma de pagamento do investimento">
+              <button type="button" className={sim.payment === 'vista' ? 'btn' : ''}
+                aria-pressed={sim.payment === 'vista'}
+                onClick={() => setSim({ ...sim, payment: 'vista' })}>À vista</button>
+              <button type="button" className={sim.payment === 'parcelado' ? 'btn' : ''}
+                aria-pressed={sim.payment === 'parcelado'}
+                onClick={() => setSim({ ...sim, payment: 'parcelado' })}>Parcelado</button>
+            </span>
+          </div>
+          {sim.payment === 'parcelado' && (
+            <>
+              <label>Nº de parcelas
+                <input type="number" step="1" min="1" placeholder="10" value={sim.installments}
+                  onChange={e => setSim({ ...sim, installments: e.target.value })} /></label>
+              <label>Valor da parcela (R$/mês)
+                <input type="number" step="0.01" min="0"
+                  placeholder={simPrice !== null ? num(simInstallmentAuto) : 'preço ÷ parcelas'}
+                  value={sim.installmentValue}
+                  onChange={e => setSim({ ...sim, installmentValue: e.target.value })} />
+                <small className="field-note">Calculada do preço; edite se houver juros.</small></label>
+            </>
+          )}
+          <label>Rendimento por dia (USDT/dia)
+            <input type="number" step="0.01" min="0" placeholder={num(avgUsdtPerEquipment / 30.44)} value={sim.dailyUsdt}
+              onChange={e => setSim({ ...sim, dailyUsdt: e.target.value, dailyBrl: '' })} /></label>
+          <label>Rendimento por dia (R$/dia)
+            <input type="number" step="0.01" min="0" placeholder={num(simDailyBrl)} value={sim.dailyBrl}
+              onChange={e => setSim({ ...sim, dailyBrl: e.target.value, dailyUsdt: '' })} />
+            <small className="field-note">Preencha USDT/dia ou R$/dia — o outro é convertido pelo dólar.</small></label>
           <label>Dólar (R$)
             <input type="number" step="0.0001" placeholder={num(data.quotes.usdBrl, 4)} value={sim.dollar}
               onChange={e => setSim({ ...sim, dollar: e.target.value })} /></label>
@@ -750,21 +807,35 @@ export default function App() {
             <input type="number" step="0.0001" placeholder={num(data.energy.tariffBrlKwh, 4)} value={sim.tariff}
               onChange={e => setSim({ ...sim, tariff: e.target.value })} /></label>
         </div>
+        <p className="note">Rendimento automático: <strong className="mono">{num(simDailyUsdt)} USDT/dia</strong> ({brl(simDailyBrl)}/dia) × 30,44 = <strong className="mono">{num(simUsdt)} USDT/mês</strong> ({brl(simGross)}/mês bruto){simHashrate !== null ? <> · equipamento de <strong className="mono">{num(simHashrate)} {sim.hashrateUnit}</strong></> : null}.</p>
         {simPrice === null ? (
           <p className="note">Informe o preço do equipamento para ver o payback estimado.</p>
         ) : (
           <div className="figures">
+            {simHashrate !== null && (
+              <Figure label="Hashrate" value={`${num(simHashrate)} ${sim.hashrateUnit}`} sub="informado na simulação" />
+            )}
+            <Figure label="Rendimento por mês" value={brl(simGross)}
+              sub={`${num(simUsdt)} USDT/mês = ${num(simDailyUsdt)} USDT/dia × 30,44`} />
             <Figure label="Líquido por mês" value={brl(simNet)} sub={`bruto ${brl(simGross)} − energia ${brl(simEnergyCost)}`} />
             <Figure label="Payback estimado" value={simPayback !== null ? `${num(simPayback, 1)} meses` : 'não se paga'} />
             <Figure label="Resultado em 12 meses" value={brl(simNet * 12 - simPrice)} sub={`${num(simPrice ? (simNet * 12 / simPrice) * 100 : 0, 1)}% do preço em 1 ano`} />
-            <Figure label="Parcela em 10x" value={brl(simInstallment)}
-              sub={simNet >= simInstallment ? 'o líquido mensal cobre a parcela' : `faltam ${brl(simInstallment - simNet)}/mês`} />
+            {sim.payment === 'parcelado' ? (
+              <Figure label={`Parcela em ${simInstallments}x`} value={brl(simInstallment)}
+                sub={simNet >= simInstallment
+                  ? `o rendimento líquido mensal (${brl(simNet)}) cobre a parcela`
+                  : `o rendimento líquido mensal (${brl(simNet)}) não cobre a parcela — faltam ${brl(simInstallment - simNet)}/mês`} />
+            ) : (
+              <Figure label="Pagamento" value="À vista" sub="sem parcela mensal" />
+            )}
           </div>
         )}
         {simPrice !== null && (
           <p className="note">{simPayback !== null
-            ? `Veredito: no ritmo simulado, o equipamento se paga em ≈ ${num(simPayback, 1)} meses. Confira se o saque esperado se sustenta antes de comprar.`
-            : 'Veredito: com esses números o equipamento não se paga — revise preço, saque esperado ou consumo.'}</p>
+            ? `Veredito: ${simHashrate !== null ? `o equipamento de ${num(simHashrate)} ${sim.hashrateUnit}, ` : ''}rendendo ${num(simDailyUsdt)} USDT/dia (${brl(simGross)}/mês bruto), se paga em ≈ ${num(simPayback, 1)} meses${sim.payment === 'parcelado'
+              ? `; em ${simInstallments}x de ${brl(simInstallment)}, o líquido mensal ${simNet >= simInstallment ? 'cobre' : 'não cobre'} a parcela`
+              : ', pago à vista, sem parcela mensal'}. Confira se o rendimento diário se sustenta antes de comprar.`
+            : `Veredito: com esses números${simHashrate !== null ? ` (${num(simHashrate)} ${sim.hashrateUnit})` : ''} o equipamento não se paga — revise preço, rendimento diário ou consumo.`}</p>
         )}
       </section>
 

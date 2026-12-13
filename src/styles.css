@@ -205,6 +205,17 @@ button.danger-btn { background: #c0392b; border-color: #c0392b; color: #fff; }
 }
 .form input:focus, .form select:focus, .form textarea:focus { outline: 2px solid var(--emerald); border-color: var(--emerald); }
 .form input[type="range"] { padding: 0; accent-color: var(--emerald); }
+.hashrate-row { display: grid; grid-template-columns: minmax(0, 1fr) 104px; gap: 8px; }
+.hashrate-row input, .hashrate-row select { width: 100%; }
+.field-note { color: var(--muted); font-size: 0.78rem; font-weight: 500; line-height: 1.35; }
+.sim-field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.sim-field-label { color: var(--muted); font-size: 0.86rem; font-weight: 600; }
+.sim-toggle {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px;
+  background: rgba(4, 12, 30, 0.65); border: 1px solid var(--border); border-radius: 999px;
+}
+.sim-toggle button { border-color: transparent; background: transparent; padding: 8px 10px; white-space: nowrap; }
+.sim-toggle button.btn { background: var(--emerald); border-color: var(--emerald); }
 .quotes-box {
   border: 1px solid var(--border); border-radius: 12px; padding: 14px;
   display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; align-items: end;
