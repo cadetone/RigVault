@@ -44,11 +44,29 @@ export interface EnergySettings {
   hoursPerDay: number;
 }
 
+export interface EnergyMonth {
+  id: number;
+  month: string;
+  tariffBrlKwh: number;
+  kwh: number;
+  notes: string;
+}
+
+export interface Quotes {
+  btcUsd: number;
+  btcChangePct: number;
+  usdBrl: number;
+  usdBrlDate: string;
+  updatedAt: string;
+}
+
 export interface RigVaultData {
   equipment: Equipment[];
   payouts: Payout[];
   balance: Balance;
   energy: EnergySettings;
+  energyMonths: EnergyMonth[];
+  quotes: Quotes;
 }
 
 // Dados iniciais editáveis, registrados em 13/12/2026.
@@ -81,4 +99,12 @@ export const seedData: RigVaultData = {
     snapshotAt: '2026-12-13T02:16:00-03:00',
   },
   energy: { tariffBrlKwh: 0, monthlyKwh: 0, hoursPerDay: 24 },
+  energyMonths: [],
+  quotes: {
+    btcUsd: 47987.71,
+    btcChangePct: 0.2494,
+    usdBrl: 5.7407,
+    usdBrlDate: '2026-12-11',
+    updatedAt: '2026-12-13T21:12:00-03:00',
+  },
 };

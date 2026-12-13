@@ -20,18 +20,18 @@ Sistema pessoal de controle de mineração Kryptex: registro de equipamentos (GP
 |---|---|---|
 | Azul Marinho | `#0B1F44` | Fundo/base, cartões sobre fundo mais escuro |
 | Verde Esmeralda | `#00C896` | Destaque principal: botões, valores positivos, gráficos, barras de progresso |
-| Âmbar Dourado | `#F4B400` | Alertas e destaques secundários, com parcimônia (ex.: linha da média mensal, mês atual, energia) |
+| Âmbar Dourado | `#F4B400` | Alertas e destaques secundários, com parcimônia (ex.: linha do ritmo médio (bruto total ÷ dias entre o 1º e o último saque × 30,44), mês atual, energia) |
 
 Tema escuro azul-marinho profundo, cartões escuros com borda sutil, texto claro de alto contraste e verde-esmeralda nos acentos.
 
 ## O que o app faz
 
 - **Equipamentos:** cadastro completo (preço, parcelas, data de chegada, algoritmo, hashrate, potência medida ou TDP estimado, status e observações), com edição e exclusão.
-- **Saques Kryptex:** data, código, método, USDT recebido, taxa, quantidade em BTC, fechamento do BTC e dólar PTAX da data; o valor em reais é calculado (USDT × PTAX).
+- **Saques Kryptex (lista recolhida por padrão, botão "Mostrar saques"/"Ocultar saques"):** data, código, método, USDT recebido, taxa, quantidade em BTC, fechamento do BTC e dólar PTAX da data; o valor em reais é calculado (USDT × PTAX).
 - **Saldo:** foto do saldo Kryptex (total, disponível, pendente, all-time) com cotação do BTC editável.
-- **Rendimentos mensais:** gráfico de barras com valor em R$ por barra, destaque do melhor mês e do mês atual, linha da média mensal, detalhe ao clicar e tabela mensal com variação e acumulado. Meses parciais são marcados.
+- **Rendimentos mensais:** gráfico de barras com valor em R$ por barra, destaque do melhor mês e do mês atual, linha do ritmo médio (bruto total ÷ dias entre o 1º e o último saque × 30,44), tooltip ao passar o mouse, detalhe ao clicar e lista mensal com variação e acumulado. Meses parciais são marcados e ficam fora da média de mês completo.
 - **Energia / kWh:** visão macro do consumo (potência total × horas/dia editáveis), tarifa R$/kWh editável e consumo mensal medido opcional. Tarifa zero = custo zero, mas o kWh continua visível.
-- **ROI / payback:** percentual recuperado do investimento registrado, valor restante e estimativa de meses no ritmo médio.
+- **ROI / payback:** percentual recuperado do investimento registrado, valor restante e estimativa de meses no ritmo médio (bruto total ÷ dias entre o 1º e o último saque × 30,44).
 - **Simulador:** preço, rendimento esperado e potência de um equipamento novo → líquido mensal, payback e ROI anual.
 
 Os dados iniciais (equipamentos, 6 saques de 23/10 a 29/11/2026 com cotações, saldo de 13/12/2026 e energia zerada) vêm registrados e são editáveis na tela. O botão "Restaurar dados iniciais" volta a esse ponto.
