@@ -319,3 +319,14 @@ footer { color: var(--muted); font-size: 0.88rem; display: flex; flex-direction:
   .chart-tooltip { width: 248px; }
   .month-detail dl { grid-template-columns: 1fr 1fr; gap: 9px 10px; }
 }
+
+/* Parâmetro Pearl (PRL) do WhatToMine no simulador */
+.pearl-param { border: 1px solid var(--border); background: var(--surface-2); border-radius: 12px; padding: 14px; margin: 12px 0 16px; min-width: 0; }
+.pearl-param-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; justify-content: space-between; }
+.pearl-param p { color: var(--muted); font-size: .88rem; line-height: 1.5; margin: 8px 0; overflow-wrap: anywhere; }
+.pearl-param a { color: var(--emerald); }
+.pearl-param dl { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 10px 14px; margin: 10px 0; }
+.pearl-param dt { color: var(--muted); font-size: .78rem; font-weight: 600; }
+.pearl-param dd { margin: 2px 0 0; overflow-wrap: anywhere; }
+.pearl-param .actions { flex-wrap: wrap; }
+@media (min-width: 768px) { .pearl-param dl { grid-template-columns: repeat(3, minmax(0,1fr)); } }

@@ -50,6 +50,83 @@ async function fetchPtaxVenda(end: Date): Promise<{ value: number; date: string 
   return { value, date };
 }
 
+
+// Parâmetro Pearl (PRL) do WhatToMine (coins.json público, sem chave/token):
+// base de cálculo do simulador. A resposta não traz Access-Control-Allow-Origin,
+// então no navegador a busca direta pode cair em CORS; nesse caso usamos o
+// último parâmetro registrado, sempre rotulado.
+const PEARL_SOURCE_URL = 'https://whattomine.com/coins/469-prl-pearl';
+const PEARL_API_URL = 'https://whattomine.com/coins.json';
+const PEARL_STORAGE_KEY = 'rigvault-whattomine-prl-v1';
+// estimated_rewards do WhatToMine refere-se ao hashrate padrão da calculadora
+// da Pearl: 207 TH/s. A produção escala linearmente a partir dele.
+const PEARL_BASE_HASHRATE_TH = 207;
+
+interface PearlParam {
+  exchangeRateBtc: number;
+  difficulty: number;
+  nethashPh: number;
+  blockTimeSec: number;
+  blockReward: number;
+  estimatedRewards: number;
+  estimatedRewards24: number | null;
+  btcRevenue: number | null;
+  fetchedAt: string;
+}
+
+// Último parâmetro registrado em 13/12/2026 (~19h20), lido do coins.json do WhatToMine.
+const PEARL_FALLBACK: PearlParam = {
+  exchangeRateBtc: 0.00003364,
+  difficulty: 67888583,
+  nethashPh: 101105.49,
+  blockTimeSec: 189,
+  blockReward: 2097.57,
+  estimatedRewards: 1.8650,
+  estimatedRewards24: 1.8734,
+  btcRevenue: 0.00006274,
+  fetchedAt: '2026-12-13T19:20:00-03:00',
+};
+
+function loadPearlParam(): PearlParam {
+  try {
+    const raw = localStorage.getItem(PEARL_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as PearlParam;
+      if (parsed && parsed.exchangeRateBtc > 0 && parsed.estimatedRewards > 0 && parsed.fetchedAt) return parsed;
+    }
+  } catch { /* usa o registrado */ }
+  return PEARL_FALLBACK;
+}
+
+async function fetchPearlParam(): Promise<PearlParam | null> {
+  const res = await fetch(PEARL_API_URL, { headers: { Accept: 'application/json' } });
+  if (!res.ok) return null;
+  const json = await res.json();
+  const coins = (json?.coins ?? {}) as Record<string, Record<string, unknown>>;
+  const coin = coins.Pearl ?? Object.values(coins).find(c => Number(c?.id) === 469 || c?.tag === 'PRL');
+  if (!coin) return null;
+  const exchangeRateBtc = Number(coin.exchange_rate);
+  const difficulty = Number(coin.difficulty);
+  const nethashPh = Number(coin.nethash) / 1e15;
+  const blockTimeSec = Number(coin.block_time);
+  const blockReward = Number(coin.block_reward);
+  const estimatedRewards = Number(coin.estimated_rewards);
+  const estimatedRewards24 = Number(coin.estimated_rewards24);
+  const btcRevenue = Number(coin.btc_revenue);
+  if (!(exchangeRateBtc > 0) || !(estimatedRewards > 0) || !(difficulty > 0) || !(nethashPh > 0)) return null;
+  return {
+    exchangeRateBtc,
+    difficulty,
+    nethashPh,
+    blockTimeSec: blockTimeSec > 0 ? blockTimeSec : PEARL_FALLBACK.blockTimeSec,
+    blockReward: blockReward > 0 ? blockReward : PEARL_FALLBACK.blockReward,
+    estimatedRewards,
+    estimatedRewards24: estimatedRewards24 > 0 ? estimatedRewards24 : null,
+    btcRevenue: btcRevenue > 0 ? btcRevenue : null,
+    fetchedAt: new Date().toISOString(),
+  };
+}
+
 function loadData(): RigVaultData {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -79,6 +156,10 @@ export default function App() {
   const [confirmDelete, setConfirmDelete] = useState<{ label: string; action: () => void } | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [ptaxFallback, setPtaxFallback] = useState(false);
+  const [pearl, setPearl] = useState<PearlParam>(loadPearlParam);
+  const [pearlLive, setPearlLive] = useState(false);
+  const [pearlLoading, setPearlLoading] = useState(false);
+  const [simDailyManual, setSimDailyManual] = useState(false);
   const [sim, setSim] = useState({
     price: '', hashrate: '', hashrateUnit: 'TH/s',
     payment: 'parcelado' as 'vista' | 'parcelado', installments: '10', installmentValue: '',
@@ -213,16 +294,33 @@ export default function App() {
     ? (receivedUsdt / rhythmDays * 30.44) / active.length : 0;
   const simPrice = sim.price === '' ? null : Number(sim.price);
   const simDollar = sim.dollar === '' ? data.quotes.usdBrl : Number(sim.dollar);
-  // Rendimento por dia: USDT/dia ou R$/dia (o último campo editado manda);
-  // sem preencher, usa a média diária por equipamento ativo. O mês é automático: dia × 30,44.
-  const simDailyUsdt = sim.dailyUsdt !== ''
-    ? Math.max(Number(sim.dailyUsdt) || 0, 0)
-    : sim.dailyBrl !== '' && simDollar > 0
-      ? Math.max(Number(sim.dailyBrl) || 0, 0) / simDollar
-      : avgUsdtPerEquipment / 30.44;
-  const simDailyBrl = simDailyUsdt * simDollar;
-  const simUsdt = simDailyUsdt * 30.44;
   const simHashrate = sim.hashrate === '' ? null : Math.max(Number(sim.hashrate) || 0, 0);
+  // Parâmetro Pearl (PRL) do WhatToMine: estimated_rewards é a produção estimada
+  // para o hashrate padrão de 207 TH/s; a produção por TH/s/dia é a divisão direta.
+  // Preço derivado: exchange_rate (BTC) × BTC em US$ do app; R$ pela PTAX/dólar informado.
+  const pearlPerThDay = pearl.estimatedRewards / PEARL_BASE_HASHRATE_TH;
+  const pearlPer100ThDay = pearlPerThDay * 100;
+  const pearlPriceUsd = pearl.exchangeRateBtc * data.quotes.btcUsd;
+  const pearlPriceBrl = pearlPriceUsd * data.quotes.usdBrl;
+  const simHashrateTh = simHashrate === null ? null
+    : simHashrate * ({ 'TH/s': 1, 'GH/s': 0.001, 'MH/s': 0.000001, 'kH/s': 0.000000001 } as Record<string, number>)[sim.hashrateUnit];
+  const pearlDailyPrl = simHashrateTh !== null ? simHashrateTh * pearlPerThDay : null;
+  const pearlDailyUsdt = pearlDailyPrl !== null ? pearlDailyPrl * pearlPriceUsd : null;
+  const pearlDailyBrl = pearlDailyUsdt !== null ? pearlDailyUsdt * simDollar : null;
+  // Rendimento por dia: com hashrate informado, o parâmetro PRL preenche USDT/dia e R$/dia;
+  // edição manual sobrescreve até recalcular. Sem hashrate, média diária por equipamento ativo.
+  // O mês é automático: dia × 30,44.
+  const simDailyUsdt = simDailyManual && sim.dailyUsdt !== ''
+    ? Math.max(Number(sim.dailyUsdt) || 0, 0)
+    : simDailyManual && sim.dailyBrl !== '' && simDollar > 0
+      ? Math.max(Number(sim.dailyBrl) || 0, 0) / simDollar
+      : pearlDailyUsdt !== null
+        ? pearlDailyUsdt
+        : avgUsdtPerEquipment / 30.44;
+  const simDailyBrl = simDailyManual && sim.dailyBrl !== '' && sim.dailyUsdt === ''
+    ? Math.max(Number(sim.dailyBrl) || 0, 0)
+    : simDailyUsdt * simDollar;
+  const simUsdt = simDailyUsdt * 30.44;
   const simInstallments = Math.max(1, Math.round(Number(sim.installments) || 10));
   const simInstallmentAuto = simPrice !== null ? simPrice / simInstallments : 0;
   const simInstallment = sim.installmentValue === ''
@@ -252,8 +350,28 @@ export default function App() {
     setTip({ key, left, top });
   };
 
+  const refreshPearl = async () => {
+    setPearlLoading(true);
+    try {
+      const param = await fetchPearlParam();
+      if (param) {
+        setPearl(param);
+        setPearlLive(true);
+        try { localStorage.setItem(PEARL_STORAGE_KEY, JSON.stringify(param)); } catch { /* segue sem salvar */ }
+      } else {
+        setPearlLive(false);
+      }
+    } catch {
+      // CORS/rede: mantém o último parâmetro registrado, rotulado na tela.
+      setPearlLive(false);
+    } finally {
+      setPearlLoading(false);
+    }
+  };
+
   const refreshQuotes = async () => {
     setRefreshing(true);
+    void refreshPearl();
     const [btcRes, ptaxRes] = await Promise.allSettled([
       fetch('https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd&include_24hr_change=true').then(r => r.json()),
       fetchPtaxVenda(new Date()),
@@ -749,7 +867,39 @@ export default function App() {
 
       <section className="card">
         <h2>Simulador — vale a pena outro equipamento?</h2>
-        <p className="section-sub">Referência atual: média de <strong className="mono">{num(avgUsdtPerEquipment / 30.44)} USDT/dia</strong> ({num(avgUsdtPerEquipment)} USDT/mês) por equipamento ativo no ritmo dos saques. O rendimento do mês é calculado sozinho: dia × 30,44.</p>
+        <p className="section-sub">Referência atual: média de <strong className="mono">{num(avgUsdtPerEquipment / 30.44)} USDT/dia</strong> ({num(avgUsdtPerEquipment)} USDT/mês) por equipamento ativo no ritmo dos saques. Com o hashrate informado, o rendimento por dia vem do parâmetro Pearl (PRL) do WhatToMine abaixo; o mês é calculado sozinho: dia × 30,44.</p>
+        <div className="pearl-param">
+          <div className="pearl-param-head">
+            <strong>Parâmetro Pearl (PRL) — WhatToMine</strong>
+            <span className={pearlLive ? 'badge' : 'badge amber-badge'}>
+              {pearlLoading ? 'buscando…' : pearlLive ? 'atualizado da fonte' : 'último parâmetro registrado'}
+            </span>
+          </div>
+          <p>
+            Fonte: <a href={PEARL_SOURCE_URL} target="_blank" rel="noreferrer">whattomine.com/coins/469-prl-pearl</a>
+            {' '}· {pearlLive ? 'buscado em' : 'registrado em'} {fmtDateTime(pearl.fetchedAt)}
+            {!pearlLive && !pearlLoading ? ' (busca ao vivo indisponível no navegador — pode ser bloqueio de CORS da fonte)' : ''}
+          </p>
+          <dl>
+            <div><dt>Preço derivado PRL</dt><dd className="mono">{brl(pearlPriceBrl)} · US$ {num(pearlPriceUsd, 4)}</dd></div>
+            <div><dt>Cotação na fonte</dt><dd className="mono">{num(pearl.exchangeRateBtc, 8)} BTC</dd></div>
+            <div><dt>100 TH/s produz</dt><dd className="mono">{num(pearlPer100ThDay, 4)} PRL/dia</dd></div>
+            <div><dt>Bruto por 100 TH/s</dt><dd className="mono">{brl(pearlPer100ThDay * pearlPriceBrl)}/dia <small>antes da luz</small></dd></div>
+            <div><dt>Dificuldade</dt><dd className="mono">{num(pearl.difficulty, 0)}</dd></div>
+            <div><dt>Hashrate da rede</dt><dd className="mono">{num(pearl.nethashPh)} Ph/s</dd></div>
+            <div><dt>Recompensa/bloco</dt><dd className="mono">{num(pearl.blockReward)} PRL <small>a cada {num(pearl.blockTimeSec, 0)}s</small></dd></div>
+            <div><dt>Base WhatToMine</dt><dd className="mono">{num(pearl.estimatedRewards, 4)} PRL/dia <small>para {PEARL_BASE_HASHRATE_TH} TH/s</small></dd></div>
+            <div><dt>Derivado</dt><dd className="mono">{num(pearlPerThDay, 6)} PRL/TH/s/dia</dd></div>
+          </dl>
+          <p className="field-note">Fórmula: produção/dia = hashrate (TH/s) × estimated_rewards ÷ {PEARL_BASE_HASHRATE_TH} TH/s; preço = cotação em BTC × BTC em US$; R$ pelo dólar PTAX (ou o dólar informado). Mês = dia × 30,44.</p>
+          <div className="actions">
+            <button type="button" disabled={pearlLoading}
+              onClick={() => { setSimDailyManual(false); setSim(s => ({ ...s, dailyUsdt: '', dailyBrl: '' })); void refreshPearl(); }}>
+              {pearlLoading ? 'Buscando parâmetro…' : 'Recalcular pelo WhatToMine'}
+            </button>
+          </div>
+          {simDailyManual && <p className="field-note">Rendimento diário editado manualmente — o parâmetro do WhatToMine volta a mandar ao recalcular.</p>}
+        </div>
         <div className="form inline">
           <label>Preço do equipamento (R$)
             <input type="number" step="0.01" min="0" placeholder="Ex.: 2800" value={sim.price}
@@ -791,12 +941,16 @@ export default function App() {
             </>
           )}
           <label>Rendimento por dia (USDT/dia)
-            <input type="number" step="0.01" min="0" placeholder={num(avgUsdtPerEquipment / 30.44)} value={sim.dailyUsdt}
-              onChange={e => setSim({ ...sim, dailyUsdt: e.target.value, dailyBrl: '' })} /></label>
+            <input type="number" step="0.01" min="0" placeholder={num(avgUsdtPerEquipment / 30.44)}
+              value={simDailyManual ? sim.dailyUsdt : pearlDailyUsdt !== null ? pearlDailyUsdt.toFixed(4) : sim.dailyUsdt}
+              onChange={e => { setSimDailyManual(true); setSim({ ...sim, dailyUsdt: e.target.value, dailyBrl: '' }); }} /></label>
           <label>Rendimento por dia (R$/dia)
-            <input type="number" step="0.01" min="0" placeholder={num(simDailyBrl)} value={sim.dailyBrl}
-              onChange={e => setSim({ ...sim, dailyBrl: e.target.value, dailyUsdt: '' })} />
-            <small className="field-note">Preencha USDT/dia ou R$/dia — o outro é convertido pelo dólar.</small></label>
+            <input type="number" step="0.01" min="0" placeholder={num(simDailyBrl)}
+              value={simDailyManual ? sim.dailyBrl : pearlDailyBrl !== null ? pearlDailyBrl.toFixed(4) : sim.dailyBrl}
+              onChange={e => { setSimDailyManual(true); setSim({ ...sim, dailyBrl: e.target.value, dailyUsdt: '' }); }} />
+            <small className="field-note">{pearlDailyPrl !== null && !simDailyManual
+              ? `Automático pelo WhatToMine: ${num(simHashrateTh ?? 0, 4)} TH/s × ${num(pearlPerThDay, 6)} = ${num(pearlDailyPrl, 4)} PRL/dia. Editar sobrescreve até recalcular.`
+              : 'Preencha USDT/dia ou R$/dia — o outro é convertido pelo dólar.'}</small></label>
           <label>Dólar (R$)
             <input type="number" step="0.0001" placeholder={num(data.quotes.usdBrl, 4)} value={sim.dollar}
               onChange={e => setSim({ ...sim, dollar: e.target.value })} /></label>
@@ -807,7 +961,7 @@ export default function App() {
             <input type="number" step="0.0001" placeholder={num(data.energy.tariffBrlKwh, 4)} value={sim.tariff}
               onChange={e => setSim({ ...sim, tariff: e.target.value })} /></label>
         </div>
-        <p className="note">Rendimento automático: <strong className="mono">{num(simDailyUsdt)} USDT/dia</strong> ({brl(simDailyBrl)}/dia) × 30,44 = <strong className="mono">{num(simUsdt)} USDT/mês</strong> ({brl(simGross)}/mês bruto){simHashrate !== null ? <> · equipamento de <strong className="mono">{num(simHashrate)} {sim.hashrateUnit}</strong></> : null}.</p>
+        <p className="note">Rendimento automático: <strong className="mono">{num(simDailyUsdt)} USDT/dia</strong> ({brl(simDailyBrl)}/dia) × 30,44 = <strong className="mono">{num(simUsdt)} USDT/mês</strong> ({brl(simGross)}/mês bruto){simHashrate !== null ? <> · equipamento de <strong className="mono">{num(simHashrate)} {sim.hashrateUnit}</strong></> : null}{pearlDailyPrl !== null && !simDailyManual ? <> · <strong className="mono">{num(pearlDailyPrl, 4)} PRL/dia</strong> pelo WhatToMine</> : null}.</p>
         {simPrice === null ? (
           <p className="note">Informe o preço do equipamento para ver o payback estimado.</p>
         ) : (
