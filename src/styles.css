@@ -223,19 +223,88 @@ button.danger-btn { background: #c0392b; border-color: #c0392b; color: #fff; }
 footer { color: var(--muted); font-size: 0.88rem; display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
 .methodology { line-height: 1.6; margin: 0; }
 @media (max-width: 640px) {
-  .app { padding: 16px 12px 40px; }
-  .card { padding: 16px; }
-  .hero { flex-wrap: wrap; }
-  .quotes { grid-template-columns: 1fr; }
-  .quote strong { font-size: 1.2rem; }
-  .chart { height: 290px; }
-  .y-axis { flex-basis: 50px; }
-  .bars { gap: 8px; padding: 0 4px; }
-  .bar-value { font-size: 0.74rem; padding: 2px 5px; }
-  .month-row { grid-template-columns: minmax(0, 1fr) auto; }
-  .month-row .muted { display: none; }
-  .month-row.static .muted { display: inline; }
+  .app { padding: 16px 12px 40px; gap: 14px; }
+  .card { padding: 16px; min-width: 0; }
+  section, header, footer { min-width: 0; }
+  h2 { font-size: 1.12rem; overflow-wrap: anywhere; }
+  button { max-width: 100%; }
+  /* Cabeçalho: logo + nome/slogan + Atualizar na mesma linha, sem cair nem cortar */
+  .hero { flex-wrap: nowrap; gap: 12px; }
+  .logo { width: 48px; height: 48px; border-radius: 12px; }
+  h1 { font-size: 1.85rem; }
+  .slogan { font-size: 0.88rem; line-height: 1.35; }
+  .btn-outline { flex: 0 0 auto; padding: 8px 12px; font-size: 0.86rem; }
+  /* Cotações: 2 + 1 em largura total, valores inteiros */
+  .quotes { grid-template-columns: 1fr 1fr; gap: 10px; }
+  .quote { padding: 14px; min-width: 0; }
+  .quote:last-child { grid-column: 1 / -1; }
+  .quote strong { font-size: clamp(1.02rem, 4.6vw, 1.25rem); letter-spacing: -0.02em; overflow-wrap: anywhere; }
+  /* Payback + figuras/KPIs: valores longos (BTC, kWh) cabem sem quebrar no meio */
+  .payback-hero { gap: 8px 12px; }
+  .payback-hero strong { font-size: 2.3rem; }
+  .figures, .kpis { gap: 10px; }
+  .figure { padding: 12px; }
+  .figure strong { font-size: clamp(0.9rem, 3.9vw, 1.08rem); letter-spacing: -0.02em; }
+  .kpi { padding: 14px; min-width: 0; }
+  .kpi strong { font-size: clamp(0.94rem, 4.3vw, 1.14rem); letter-spacing: -0.02em; }
+  .quote span, .kpi span, .figure span, .mini span { font-size: 0.7rem; }
+  .figure small, .kpi small { font-size: 0.8rem; line-height: 1.4; display: block; }
+  /* Mini-cartões mensais: melhor mês em largura total, os outros lado a lado */
+  .mini-cards { grid-template-columns: 1fr 1fr; gap: 10px; }
+  .mini { padding: 12px; min-width: 0; }
+  .mini.best { grid-column: 1 / -1; }
+  .mini strong { font-size: clamp(1rem, 4.4vw, 1.25rem); letter-spacing: -0.02em; overflow-wrap: anywhere; }
+  .legend { gap: 6px 14px; font-size: 0.82rem; }
+  /* Gráfico mensal: eixo Y com espaço para "R$ 1.100" não cortar na borda do cartão */
+  .chart { height: 280px; }
+  .y-axis { flex-basis: 58px; }
+  .y-axis span { right: 6px; font-size: 0.68rem; }
+  .bars { gap: 6px; padding: 0 2px; }
+  .bar-value { font-size: 0.72rem; padding: 2px 5px; }
+  .bar-label { font-size: 0.76rem; }
+  .bar-label small { font-size: 0.68rem; }
+  .chart-tooltip { width: 264px; padding: 11px 12px; }
+  .chart-tooltip dd { font-size: 0.84rem; }
+  .month-detail { padding: 14px; }
+  .month-detail dl { grid-template-columns: 1fr 1fr; gap: 10px 14px; }
+  .month-detail dd { font-size: 0.94rem; }
+  /* Lista mensal: variação e acumulado voltam, na segunda linha, sem espremer */
+  .month-row { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; padding: 12px; }
+  .month-row .muted { display: inline; font-size: 0.86rem; }
+  .month-row.static .actions { grid-column: 1 / -1; }
+  /* Acumulado × investimento: SVG legível com rolagem só dentro do gráfico */
+  .acc-chart { overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: 6px; }
+  .acc-chart svg { width: 600px; min-width: 600px; max-width: none; }
+  /* Cabeçalhos de seção e botões sempre dentro da tela */
+  .section-head { gap: 8px 10px; }
+  .section-head > div { min-width: 0; }
+  .actions { gap: 8px; }
+  .pills { gap: 7px; }
+  .pill { font-size: 0.8rem; padding: 5px 10px; max-width: 100%; overflow-wrap: anywhere; }
+  .item { padding: 13px; }
+  .payout-head { font-size: 1rem; }
+  .eq-grid, .payout-grid { grid-template-columns: 1fr 1fr; gap: 8px 12px; }
+  .eq-grid dd, .payout-grid dd { font-size: 0.86rem; }
+  .eq-grid dt, .payout-grid dt { font-size: 0.68rem; }
+  /* Energia */
   .breakdown-row { grid-template-columns: 1fr; }
-  .breakdown-row .muted { text-align: left; }
-  .eq-grid, .payout-grid { grid-template-columns: 1fr 1fr; }
+  .breakdown-row .muted { text-align: left; font-size: 0.82rem; overflow-wrap: anywhere; }
+  /* Formulários e modais: uma coluna, campos em largura total */
+  .form, .quotes-box { grid-template-columns: 1fr; }
+  .form label { min-width: 0; }
+  .form input, .form select, .form textarea { width: 100%; font-size: 16px; }
+  .modal-backdrop { padding: 14px 10px; }
+  .modal { padding: 16px; max-height: calc(100dvh - 28px); }
+  footer button { white-space: normal; text-align: left; }
+}
+@media (max-width: 380px) {
+  .app { padding: 14px 10px 36px; }
+  .card { padding: 14px; }
+  .logo { width: 44px; height: 44px; }
+  h1 { font-size: 1.65rem; }
+  .slogan { font-size: 0.82rem; }
+  .btn-outline { padding: 7px 10px; font-size: 0.8rem; }
+  .y-axis { flex-basis: 54px; }
+  .chart-tooltip { width: 248px; }
+  .month-detail dl { grid-template-columns: 1fr 1fr; gap: 9px 10px; }
 }

@@ -30,6 +30,26 @@ const monthTitle = (key: string) => {
 const payoutBrl = (p: Payout) => (p.usdBrl ? p.receivedUsdt * p.usdBrl : 0);
 const optNum = (v: string) => (v === '' ? null : Number(v));
 
+// PTAX de venda do fechamento oficial do Banco Central (API pública Olinda, sem chave).
+// Busca os 10 dias até a data pedida e pega o último boletim publicado (dia útil).
+async function fetchPtaxVenda(end: Date): Promise<{ value: number; date: string } | null> {
+  const fmt = (d: Date) =>
+    `${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}-${d.getFullYear()}`;
+  const start = new Date(end.getTime() - 10 * 86400000);
+  const url = 'https://olinda.bcb.gov.br/olinda/servico/PTAX/versao/v1/odata/'
+    + 'CotacaoDolarPeriodo(dataInicial=@dataInicial,dataFinalCotacao=@dataFinalCotacao)'
+    + `?@dataInicial='${fmt(start)}'&@dataFinalCotacao='${fmt(end)}'`
+    + '&$top=1&$orderby=dataHoraCotacao desc&$format=json';
+  const res = await fetch(url);
+  if (!res.ok) return null;
+  const json = await res.json();
+  const row = json?.value?.[0];
+  const value = Number(row?.cotacaoVenda);
+  const date = String(row?.dataHoraCotacao ?? '').slice(0, 10);
+  if (!Number.isFinite(value) || value <= 0 || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
+  return { value, date };
+}
+
 function loadData(): RigVaultData {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -58,6 +78,7 @@ export default function App() {
   const [showPayouts, setShowPayouts] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<{ label: string; action: () => void } | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [ptaxFallback, setPtaxFallback] = useState(false);
   const [sim, setSim] = useState({ price: '', expectedUsdt: '', dollar: '', extraWatts: '', tariff: '' });
   const chartRef = useRef<HTMLDivElement>(null);
   const accRef = useRef<HTMLDivElement>(null);
@@ -216,27 +237,33 @@ export default function App() {
 
   const refreshQuotes = async () => {
     setRefreshing(true);
-    try {
-      const [btcRes, ptaxRes] = await Promise.allSettled([
-        fetch('https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd&include_24hr_change=true').then(r => r.json()),
-        fetch(`https://olinda.bcb.gov.br/olinda/servico/PTAX/versao/v1/odata/CotacaoDolarPeriodo(dataInicial=@dataInicial,dataFinalCotacao=@dataFinalCotacao)?@dataInicial='${new Date(Date.now() - 7 * 86400000).toLocaleDateString('en-US')}'&@dataFinalCotacao='${new Date().toLocaleDateString('en-US')}'&$top=1&$orderby=dataHoraCotacao desc&$format=json`).then(r => r.json()),
-      ]);
-      setData(d => {
-        const q = { ...d.quotes, updatedAt: new Date().toISOString() };
-        if (btcRes.status === 'fulfilled' && btcRes.value?.bitcoin?.usd) {
-          q.btcUsd = btcRes.value.bitcoin.usd;
-          q.btcChangePct = btcRes.value.bitcoin.usd_24h_change ?? q.btcChangePct;
-        }
-        const ptax = ptaxRes.status === 'fulfilled' ? ptaxRes.value?.value?.[0] : null;
-        if (ptax?.cotacaoVenda) {
-          q.usdBrl = ptax.cotacaoVenda;
-          q.usdBrlDate = String(ptax.dataHoraCotacao).slice(0, 10);
-        }
-        return { ...d, quotes: q };
-      });
-    } catch { /* mantém cotações atuais */ }
+    const [btcRes, ptaxRes] = await Promise.allSettled([
+      fetch('https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd&include_24hr_change=true').then(r => r.json()),
+      fetchPtaxVenda(new Date()),
+    ]);
+    const ptax = ptaxRes.status === 'fulfilled' ? ptaxRes.value : null;
+    // Sem resposta da API do BCB, mantém o último fechamento registrado e rotula como fallback.
+    setPtaxFallback(!ptax);
+    setData(d => {
+      const q = { ...d.quotes, updatedAt: new Date().toISOString() };
+      if (btcRes.status === 'fulfilled' && btcRes.value?.bitcoin?.usd) {
+        q.btcUsd = btcRes.value.bitcoin.usd;
+        q.btcChangePct = btcRes.value.bitcoin.usd_24h_change ?? q.btcChangePct;
+      }
+      if (ptax) {
+        q.usdBrl = ptax.value;
+        q.usdBrlDate = ptax.date;
+        q.usdBrlSource = 'bcb';
+      } else if (!q.usdBrlSource) {
+        q.usdBrlSource = 'registrado';
+      }
+      return { ...d, quotes: q };
+    });
     setRefreshing(false);
   };
+
+  // Atualiza as cotações ao abrir, para nunca mostrar o fechamento congelado do seed/localStorage.
+  useEffect(() => { void refreshQuotes(); }, []);
 
   const saveEquipment = (eq: Equipment) => {
     setData(d => ({
@@ -291,14 +318,18 @@ export default function App() {
           </small>
         </div>
         <div className="card quote">
-          <span>DÓLAR PTAX</span>
-          <strong className="mono">{brl(data.quotes.usdBrl).replace('R$', 'R$ ')}</strong>
-          <small>{fmtDate(data.quotes.usdBrlDate)}</small>
+          <span>DÓLAR PTAX · VENDA</span>
+          <strong className="mono">R$ {num(data.quotes.usdBrl, 4)}</strong>
+          <small>
+            {ptaxFallback || data.quotes.usdBrlSource !== 'bcb'
+              ? `último fechamento registrado · ${fmtDate(data.quotes.usdBrlDate)}`
+              : `fechamento BCB · ${fmtDate(data.quotes.usdBrlDate)}`}
+          </small>
         </div>
         <div className="card quote">
           <span>BTC EM REAIS</span>
           <strong className="mono">{brl0(btcBrlNow)}</strong>
-          <small>atualizado {fmtTime(data.quotes.updatedAt)}</small>
+          <small>BTC × PTAX venda · atualizado {fmtTime(data.quotes.updatedAt)}</small>
         </div>
       </section>
 
@@ -505,9 +536,14 @@ export default function App() {
                   return (
                     <g key={a.payout.id}>
                       <circle cx={x} cy={y} r="14" fill="transparent"
+                        onTouchStart={e => {
+                          const t = e.touches[0];
+                          const rect = accRef.current?.getBoundingClientRect();
+                          if (t && rect) setAccTip({ idx: i, left: Math.min(Math.max(t.clientX - rect.left + (accRef.current?.scrollLeft ?? 0) + 12, 4), rect.width + (accRef.current?.scrollLeft ?? 0) - 190), top: Math.max(t.clientY - rect.top - 64, 4) });
+                        }}
                         onMouseEnter={e => {
                           const rect = accRef.current?.getBoundingClientRect();
-                          if (rect) setAccTip({ idx: i, left: Math.min(Math.max(e.clientX - rect.left + 12, 4), rect.width - 190), top: Math.max(e.clientY - rect.top - 64, 4) });
+                          if (rect) setAccTip({ idx: i, left: Math.min(Math.max(e.clientX - rect.left + (accRef.current?.scrollLeft ?? 0) + 12, 4), rect.width + (accRef.current?.scrollLeft ?? 0) - 190), top: Math.max(e.clientY - rect.top - 64, 4) });
                         }} />
                       <circle cx={x} cy={y} r="4.5" fill="#2EE66B" stroke="#040c1e" strokeWidth="1.5" pointerEvents="none" />
                       <text x={x} y="248" textAnchor="middle" className="svg-text">{fmtDate(a.payout.payoutDate).slice(0, 5)}</text>
@@ -855,17 +891,18 @@ function PayoutForm({ value, onSave, onCancel }: { value: Payout; onSave: (p: Pa
       const [y, m, d] = date.split('-');
       const [btcRes, ptaxRes] = await Promise.allSettled([
         fetch(`https://api.coingecko.com/api/v3/coins/bitcoin/history?date=${d}-${m}-${y}`).then(r => r.json()),
-        fetch(`https://olinda.bcb.gov.br/olinda/servico/PTAX/versao/v1/odata/CotacaoDolarPeriodo(dataInicial=@dataInicial,dataFinalCotacao=@dataFinalCotacao)?@dataInicial='${m}-${d}-${y}'&@dataFinalCotacao='${m}-${d}-${y}'&$top=1&$orderby=dataHoraCotacao desc&$format=json`).then(r => r.json()),
+        // PTAX de venda do fechamento BCB da data do saque (ou do último dia útil anterior).
+        fetchPtaxVenda(new Date(`${date}T12:00:00`)),
       ]);
       setF(prev => {
         const next = { ...prev };
         if (btcRes.status === 'fulfilled' && btcRes.value?.market_data?.current_price?.usd) {
           next.btcPriceUsd = btcRes.value.market_data.current_price.usd;
         }
-        const ptax = ptaxRes.status === 'fulfilled' ? ptaxRes.value?.value?.[0] : null;
-        if (ptax?.cotacaoVenda) {
-          next.usdBrl = ptax.cotacaoVenda;
-          next.usdBrlDate = String(ptax.dataHoraCotacao).slice(0, 10);
+        const ptax = ptaxRes.status === 'fulfilled' ? ptaxRes.value : null;
+        if (ptax) {
+          next.usdBrl = ptax.value;
+          next.usdBrlDate = ptax.date;
         }
         return next;
       });

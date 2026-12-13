@@ -29,6 +29,7 @@ Tema escuro azul-marinho profundo, cartões escuros com borda sutil, texto claro
 - **Equipamentos:** cadastro completo (preço, parcelas, data de chegada, algoritmo, hashrate, potência medida ou TDP estimado, status e observações), com edição e exclusão.
 - **Saques Kryptex (lista recolhida por padrão, botão "Mostrar saques"/"Ocultar saques"):** data, código, método, USDT recebido, taxa, quantidade em BTC, fechamento do BTC e dólar PTAX da data; o valor em reais é calculado (USDT × PTAX).
 - **Saldo:** foto do saldo Kryptex (total, disponível, pendente, all-time) com cotação do BTC editável.
+- **Cotações:** o cartão "DÓLAR PTAX · VENDA" mostra a **PTAX de venda do fechamento oficial do Banco Central do Brasil** (API pública Olinda/PTAX, sem chave), do último dia útil publicado, com a data do fechamento exibida no cartão e 4 casas decimais — nunca dólar comercial/turismo/intradiário. Atualiza ao abrir e no botão "Atualizar"; se a API do BCB falhar, mantém o último fechamento registrado, rotulado como tal. "BTC EM REAIS" usa essa mesma PTAX de venda. Layout responsivo conferido para celular (~360–430px), sem rolagem horizontal da página.
 - **Rendimentos mensais:** gráfico de barras com valor em R$ por barra, destaque do melhor mês e do mês atual, linha do ritmo médio (bruto total ÷ dias entre o 1º e o último saque × 30,44), tooltip ao passar o mouse, detalhe ao clicar e lista mensal com variação e acumulado. Meses parciais são marcados e ficam fora da média de mês completo.
 - **Energia / kWh:** visão macro do consumo (potência total × horas/dia editáveis), tarifa R$/kWh editável e consumo mensal medido opcional. Tarifa zero = custo zero, mas o kWh continua visível.
 - **ROI / payback:** percentual recuperado do investimento registrado, valor restante e estimativa de meses no ritmo médio (bruto total ÷ dias entre o 1º e o último saque × 30,44).
@@ -82,7 +83,7 @@ Esta versão standalone **não tem banco de dados compartilhado**: equipamentos,
 
 Próximo passo para produção de verdade: um backend com banco de dados (ex.: PostgreSQL na VPS, com API própria), para os dados sincronizarem entre aparelhos e ficarem salvos com backup.
 
-Sem chaves de API e sem segredos neste projeto: cotações de BTC/PTAX são registradas manualmente em cada saque. Nunca commite senhas, tokens ou chaves no Git.
+Sem chaves de API e sem segredos neste projeto: a PTAX vem da API pública do Banco Central (Olinda) e o BTC de API pública; as cotações de cada saque ficam registradas no saque. Nunca commite senhas, tokens ou chaves no Git.
 
 ## Stack
 

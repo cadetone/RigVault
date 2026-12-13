@@ -55,8 +55,10 @@ export interface EnergyMonth {
 export interface Quotes {
   btcUsd: number;
   btcChangePct: number;
+  // PTAX de venda (fechamento oficial do Banco Central), nunca comercial/turismo.
   usdBrl: number;
   usdBrlDate: string;
+  usdBrlSource?: 'bcb' | 'registrado';
   updatedAt: string;
 }
 
@@ -103,8 +105,10 @@ export const seedData: RigVaultData = {
   quotes: {
     btcUsd: 47987.71,
     btcChangePct: 0.2494,
+    // PTAX de venda, fechamento oficial BCB de 11/12/2026 (conferido na API Olinda).
     usdBrl: 5.7407,
     usdBrlDate: '2026-12-11',
+    usdBrlSource: 'registrado',
     updatedAt: '2026-12-13T21:12:00-03:00',
   },
 };
